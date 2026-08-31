@@ -27,7 +27,7 @@ describe('native build workflow contract', () => {
   })
   it('pins every third-party action to a reviewed commit', () => {
     const actions = [...workflow.matchAll(/uses:\s+([^\s#]+@[^\s#]+)(?:\s+#\s+(v\S+))?/g)]
-    expect(actions).toHaveLength(7)
+    expect(actions).toHaveLength(8)
     for (const [, action, version] of actions) {
       expect(action).toMatch(/^[\w-]+\/[\w-]+@[0-9a-f]{40}$/)
       expect(version).toMatch(/^v\d+\.\d+\.\d+$/)
@@ -52,6 +52,8 @@ describe('native build workflow contract', () => {
     expect(workflow).toContain('version: 11.7.0')
     expect(workflow).toContain('node-version: 24')
     expect(workflow).toContain('pnpm install --frozen-lockfile')
+    expect(workflow).toContain('Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2')
+    expect(workflow).toContain('shared-key: dsh-desktop-${{ runner.os }}-${{ runner.arch }}')
   })
 
   /** 打包 CLI 必须与 Rust Tauri 保持同一 minor，避免生成不可更新的 AppImage。 */

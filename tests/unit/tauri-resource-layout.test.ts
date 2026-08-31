@@ -59,8 +59,8 @@ describe('Tauri resource layout', () => {
       },
       beforeBuildCommand: 'pnpm build'
     })
-    expect(manifest.scripts['tauri:dev']).toBe('pnpm ensure:official-node && node scripts/run-tauri.mjs dev')
-    expect(manifest.scripts['tauri:build']).toBe('pnpm ensure:official-node && node scripts/run-tauri.mjs build')
+    expect(manifest.scripts['tauri:dev']).toBe('pnpm ensure:official-node && node scripts/rust-cache.mjs run node scripts/run-tauri.mjs dev')
+    expect(manifest.scripts['tauri:build']).toBe('pnpm ensure:official-node && node scripts/rust-cache.mjs run node scripts/run-tauri.mjs build')
   })
 
   /** 验证 Rust 生产模块只声明外置测试模块，不再内嵌测试实现。 */

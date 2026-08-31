@@ -11,15 +11,17 @@ describe('manual Desktop behavior workflow', () => {
   it('pins every third-party action to a reviewed commit with an exact version comment', async () => {
     const contents = await workflow()
     const uses = [...contents.matchAll(/uses:\s+(\S+?@\S+)(?:\s+#\s+(\S+))?\s*$/gm)]
-    expect(uses).toHaveLength(8)
+    expect(uses).toHaveLength(10)
     expect(uses.map(match => `${match[1]} # ${match[2]}`)).toEqual([
       'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1',
       'pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10',
       'actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0',
+      'Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2',
       'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1',
       'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1',
       'pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10',
       'actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0',
+      'Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2',
       'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1'
     ])
     for (const match of uses) {
@@ -48,6 +50,8 @@ describe('manual Desktop behavior workflow', () => {
     expect(contents).toContain('version: 11.7.0')
     expect(contents).toContain('node-version: 24')
     expect(contents).toContain('cache: pnpm')
+    expect(contents.match(/workspaces: src-tauri/g)).toHaveLength(2)
+    expect(contents.match(/shared-key: dsh-desktop-\$\{\{ runner\.os \}\}-\$\{\{ runner\.arch \}\}/g)).toHaveLength(2)
     expect(contents).toContain('pnpm install --frozen-lockfile')
     expect(contents.match(/sudo find \/etc\/apt\/sources\.list\.d -maxdepth 1 -type f ! -name 'ubuntu\.sources' -delete/g)).toHaveLength(2)
     expect(contents).toContain('git -C deepseek-harness status --porcelain')

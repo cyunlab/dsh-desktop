@@ -47,6 +47,11 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt --component clippy
           rustup default stable
+      - name: Restore Rust dependency cache
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: src-tauri
+          shared-key: dsh-desktop-${{ runner.os }}-${{ runner.arch }}
       - name: Create diagnostics directory
         run: mkdir -p artifacts
       - name: Run Linux quality and behavior gate
@@ -148,6 +153,11 @@ jobs:
             webkit2gtk-driver xvfb
       - name: Install stable Rust toolchain
         run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Restore Rust dependency cache
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: src-tauri
+          shared-key: dsh-desktop-${{ runner.os }}-${{ runner.arch }}
       - name: Prepare the official Node runtime and frontend
         run: pnpm ensure:official-node && pnpm build
       - name: Create diagnostics directory
