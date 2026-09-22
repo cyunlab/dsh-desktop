@@ -1,7 +1,7 @@
 import { createServer } from 'node:net'
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { mkdtemp, mkdir, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdtemp, mkdir, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -80,6 +80,24 @@ describe('published dsh CLI smoke cleanup', () => {
       await writeFile(userFile, 'keep')
       expect(() => directDshWebArgs(root, home)).toThrow('unmanaged')
       expect(await readFile(userFile, 'utf8')).toBe('keep')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
+  /** 悬空缓存链接也必须拒绝，不能把它当作缺失文件覆盖。 */
+  it.skipIf(process.platform === 'win32')('preserves and rejects dangling managed asset links', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'dsh-client-link-root-'))
+    const home = await mkdtemp(path.join(tmpdir(), 'dsh-client-link-home-'))
+    try {
+      await writeDesktopPatchFixture(root)
+      directDshWebArgs(root, home)
+      const asset = path.join(home, 'node_modules', '@cyunlab', 'dsh-desktop-capabilities', 'lib', 'client.js')
+      await rm(asset)
+      await symlink(path.join(home, 'missing-client.js'), asset)
+      expect(() => directDshWebArgs(root, home)).toThrow('regular file')
+      expect((await lstat(asset)).isSymbolicLink()).toBe(true)
     } finally {
       await rm(root, { recursive: true, force: true })
       await rm(home, { recursive: true, force: true })

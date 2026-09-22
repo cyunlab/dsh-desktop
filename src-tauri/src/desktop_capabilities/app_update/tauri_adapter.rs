@@ -77,11 +77,12 @@ pub trait OfflinePackageInstaller {
     ) -> Result<OfflineInstallOutcome, String>;
 }
 
-/// 复验恢复的 staging package、执行离线安装，并只在成功后清理仓储。
+/// 复验并离线安装，在替换成功时立即恢复安装相关状态，然后清理仓储。
 pub fn install_verified_offline<V: UpdateVerifier>(
     repository: &mut StagingRepository<V>,
     installer: &mut impl OfflinePackageInstaller,
     relaunch: bool,
+    after_install: impl FnOnce(),
 ) -> Result<OfflineInstallOutcome, String> {
     let package = repository
         .verify_for_install()
@@ -94,6 +95,8 @@ pub fn install_verified_offline<V: UpdateVerifier>(
         relaunch,
     )?;
     if outcome.cleanup == OfflineInstallCleanup::CompleteNow {
+        // 新应用已经落盘，后续缓存清理失败也不能跳过用户图标恢复。
+        after_install();
         repository
             .complete_install(&package)
             .map_err(|_| "update cleanup failed".to_string())?;
@@ -203,7 +206,7 @@ fn install_macos_app(package: &Path) -> Result<(), String> {
     let backup_path = backup.path().join("current_app");
     match fs::rename(&destination, &backup_path) {
         Ok(()) => {
-            if let Err(_) = fs::rename(extracted.path(), &destination) {
+            if fs::rename(extracted.path(), &destination).is_err() {
                 let _ = fs::rename(&backup_path, &destination);
                 return Err("update replacement failed".into());
             }
@@ -1129,14 +1132,14 @@ impl TauriUpdateRuntime {
             .as_mut()
             .ok_or_else(|| "update staging unavailable".to_string())?;
         let mut installer = PlatformInstaller::new(app);
-        let outcome = install_verified_offline(repository, &mut installer, relaunch)?;
-        #[cfg(target_os = "macos")]
-        if let Some(icons) = app
-            .try_state::<Arc<crate::desktop_capabilities::app_icon::tauri_adapter::IconService>>()
-        {
-            icons.restore_after_install();
-        }
-        Ok(outcome)
+        install_verified_offline(repository, &mut installer, relaunch, || {
+            #[cfg(target_os = "macos")]
+            if let Some(icons) = app
+                .try_state::<Arc<crate::desktop_capabilities::app_icon::tauri_adapter::IconService>>()
+            {
+                icons.restore_after_install();
+            }
+        })
     }
 }
 
@@ -1835,13 +1838,56 @@ mod tests {
                 .unwrap();
         let mut installer = OfflineRecorder { observed: None };
         let outcome =
-            super::install_verified_offline(&mut recovered, &mut installer, true).unwrap();
+            super::install_verified_offline(&mut recovered, &mut installer, true, || {}).unwrap();
         assert!(!outcome.relaunch_handled);
         assert_eq!(
             installer.observed,
             Some(("2.1.0".into(), target, super::InstallKind::current(), true))
         );
         assert!(recovered.snapshot().is_none());
+    }
+
+    /// 替换完成后的恢复不依赖 staging 清理成功，包括正常退出且不重启的情况。
+    #[test]
+    fn restores_after_replacement_even_when_staging_cleanup_fails() {
+        /// 此用例只替代密码学边界，仓储清理仍使用真实文件系统。
+        struct FixtureVerifier;
+        impl UpdateVerifier for FixtureVerifier {
+            /// 仅接收本测试的固定包内容。
+            fn verify(&self, package: &Path, _: &str) -> Result<(), String> {
+                match fs::read(package) {
+                    Ok(bytes) if bytes == b"test" => Ok(()),
+                    _ => Err("invalid fixture".into()),
+                }
+            }
+        }
+        let cache = tempfile::tempdir().unwrap();
+        let mut repository = StagingRepository::open(cache.path(), FixtureVerifier).unwrap();
+        repository
+            .stage(
+                StageCandidate::with_install_plan(
+                    "2.1.0",
+                    "fixture",
+                    &tauri_plugin_updater::target().unwrap(),
+                    InstallKind::current(),
+                )
+                .unwrap(),
+                b"test".as_slice(),
+            )
+            .unwrap();
+        // 清理会尝试删除临时文件，目录占位使 remove_file 确定性失败。
+        fs::create_dir(cache.path().join("desktop-update/.package.bin.tmp")).unwrap();
+        let mut installer = OfflineRecorder { observed: None };
+        let mut restored = false;
+        let result = install_verified_offline(&mut repository, &mut installer, false, || {
+            restored = true;
+        });
+        assert_eq!(result.unwrap_err(), "update cleanup failed");
+        assert!(installer.observed.is_some());
+        assert!(
+            restored,
+            "replacement already completed before cleanup failed"
+        );
     }
 
     /// Windows installer handoff 仅表示已启动，staging 必须留给下次启动确认。
@@ -1884,7 +1930,10 @@ mod tests {
                 b"test".as_slice(),
             )
             .unwrap();
-        install_verified_offline(&mut repository, &mut DeferredInstaller, true).unwrap();
+        install_verified_offline(&mut repository, &mut DeferredInstaller, true, || {
+            panic!("deferred installation must not report replacement complete")
+        })
+        .unwrap();
         assert_eq!(repository.snapshot().unwrap().version(), "2.1.0");
     }
 

@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 const packages = ['@cyunlab/dsh-desktop-capabilities', '@cyunlab/dsh-desktop-update-client']
@@ -22,8 +22,8 @@ export function resolveClosureFile(nodeModulesRoot, relativePath, label) {
 /** 只在真实父目录下创建普通目录，不跟随用户目录中的链接。 */
 function directory(parent, name) {
   const target = path.join(parent, name)
-  if (existsSync(target)) {
-    const stat = lstatSync(target)
+  const stat = lstatSync(target, { throwIfNoEntry: false })
+  if (stat) {
     if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error('Desktop client directory must be a regular directory')
   } else mkdirSync(target)
   return target
@@ -31,8 +31,8 @@ function directory(parent, name) {
 
 /** 检查目标文件并原子替换 Desktop 自己拥有的缓存文件。 */
 function save(file, bytes) {
-  if (existsSync(file)) {
-    const stat = lstatSync(file)
+  const stat = lstatSync(file, { throwIfNoEntry: false })
+  if (stat) {
     if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('Desktop client asset must be a regular file')
     if (readFileSync(file).equals(Buffer.from(bytes))) return
   }
@@ -48,8 +48,9 @@ export function materializeDesktopClientPackages(nodeModulesRoot, harnessHome) {
     const sources = assets.map(asset => readFileSync(resolveClosureFile(nodeModulesRoot, path.join(name, asset), 'Desktop Client package')))
     const target = directory(scope, name.split('/')[1])
     const marker = path.join(target, '.dsh-desktop-owned')
-    if (existsSync(marker)) {
-      if (lstatSync(marker).isSymbolicLink() || !lstatSync(marker).isFile() || readFileSync(marker, 'utf8') !== owner) throw new Error('Desktop client package ownership is invalid')
+    const markerStat = lstatSync(marker, { throwIfNoEntry: false })
+    if (markerStat) {
+      if (markerStat.isSymbolicLink() || !markerStat.isFile() || readFileSync(marker, 'utf8') !== owner) throw new Error('Desktop client package ownership is invalid')
     } else {
       if (readdirSync(target).length) throw new Error('Desktop will not replace an unmanaged Client package')
       save(marker, owner)

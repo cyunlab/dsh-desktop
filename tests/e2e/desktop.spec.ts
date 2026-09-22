@@ -236,11 +236,13 @@ describe('DeepSeek Harness Desktop Tauri behavior', () => {
       expect(await browser.execute(() => document.body.textContent ?? '')).not.toContain('Failed to load plugins')
       const bytes = [...await readFile(new URL('../../src-tauri/src/desktop_capabilities/app_icon/fixtures/transparent-wide.png', import.meta.url))]
       const result = await browser.execute(async (input: number[], macos: boolean) => {
+        type Selection = { kind: string; imageId?: string; previewDataUrl?: string }
+        type ApplyResult = { selection: Selection; runtime: { kind: string }; installed: { kind: string } }
         type Capability = {
           observe(observer: (value: unknown) => void): () => void
-          setImage(image: Blob): Promise<{ selection: { kind: string }; runtime: { kind: string }; installed: { kind: string } }>
-          reset(): Promise<{ selection: { kind: string } }>
-          retryApply(): Promise<{ selection: { kind: string }; runtime: { kind: string } }>
+          setImage(image: Blob): Promise<ApplyResult>
+          reset(): Promise<ApplyResult>
+          retryApply(): Promise<ApplyResult>
         }
         const modules = (window as unknown as { __DSH_MODULES__: { import(id: string): Promise<unknown> } }).__DSH_MODULES__
         const { Context } = await modules.import('@deepseek-ai/cordis') as { Context: new () => { plugin(plugin: unknown): { dispose(): Promise<void> }; get(name: string): unknown } }
@@ -281,9 +283,17 @@ describe('DeepSeek Harness Desktop Tauri behavior', () => {
       if (process.platform === 'darwin') {
         expect(result.applied?.selection.kind).toBe('custom')
         expect(result.applied?.runtime.kind).toBe('applied')
-        expect(result.retried?.selection).toEqual(result.applied?.selection)
+        // 预览会从保存的 PNG 重新采样；持久化选择的身份由 imageId 决定。
+        expect(result.retried?.selection).toMatchObject({ kind: 'custom', imageId: result.applied?.selection.imageId })
+        expect(result.retried?.selection.previewDataUrl).toMatch(/^data:image\/png;base64,/)
+        expect(result.retried?.runtime.kind).toBe('applied')
         expect(result.reset?.selection.kind).toBe('default')
-        if (process.env.DSH_TEST_APPLICATION_PATH?.includes('.app/')) expect(result.applied?.installed.kind).toBe('applied')
+        expect(result.reset?.runtime.kind).toBe('applied')
+        if (process.env.DSH_TEST_APPLICATION_PATH?.includes('.app/')) {
+          expect(result.applied?.installed.kind).toBe('applied')
+          expect(result.retried?.installed.kind).toBe('applied')
+          expect(result.reset?.installed.kind).toBe('applied')
+        }
       } else expect(result.unsupported).toBe(true)
     })
 

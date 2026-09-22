@@ -1,6 +1,6 @@
 # 第三方 DSH 插件接入 Desktop 图标能力
 
-日期：2026-09-22。状态：已在 `codex/desktop-app-icon` 实现，尚未发布。本文保留确认过的设计与验收依据；当前接口、声明和示例见 [使用说明](../packages/desktop-capabilities/README.md)。接入方式为 **Desktop 能力提供者插件，通过 Cordis 注入 `ctx.desktop`**。图片处理、保存目录与重装恢复继续采用 [macOS 图标方案](./research/macos-custom-app-icon-plan.md)。
+日期：2026-09-22。状态：已在 `codex/desktop-app-icon` 实现，尚未发布。本文保留确认过的设计与验收依据；当前接口、声明和示例见 [使用说明](../packages/desktop-capabilities/README.md)，测试与剩余发布验收见 [实现验收记录](./desktop-app-icon-validation.md)。接入方式为 **Desktop 能力提供者插件，通过 Cordis 注入 `ctx.desktop`**。图片处理、保存目录与重装恢复继续采用 [macOS 图标方案](./research/macos-custom-app-icon-plan.md)。
 
 分发方式已确认：包继续位于当前仓库，保持 `private: true`，随 Desktop 构建、打包和加载，不发布到 npm，也不提供独立类型压缩包。第三方接入说明、类型声明和示例作为仓库文件维护。已确认范围与仍需完成的实现验证见文末决策树。
 
@@ -298,7 +298,7 @@ Desktop 能力提供者
     └── 原生操作完成与 Finder／Dock 可见刷新：缺少固定 Dock、重启与真实跨版本验收
 ```
 
-用户已确认 Q1 仅 Client；Q2 先只实现能力并暴露给第三方插件；Q4 保留部分成功的新选择；Q5 稳定 v1 并局部降级；Q6 不提供类型压缩包；Q7 同一 macOS 账号共享一份选择。Q3 因问题扩大到未要求的自动换图标场景而撤回，按普通 API 和既定恢复需求收敛。本轮只更新设计文档、术语和 ADR，未实施产品代码。
+用户已确认 Q1 仅 Client；Q2 先只实现能力并暴露给第三方插件；Q4 保留部分成功的新选择；Q5 稳定 v1 并局部降级；Q6 不提供类型压缩包；Q7 同一 macOS 账号共享一份选择。Q3 因问题扩大到未要求的自动换图标场景而撤回，按普通 API 和既定恢复需求收敛。以上为设计阶段决策，后续实现与验证见本文开头的验收记录。
 
 ### 已核查的边界事实
 
@@ -309,7 +309,7 @@ Desktop 能力提供者
 - [macOS 更新器](../src-tauri/src/desktop_capabilities/app_update/tauri_adapter.rs) 完成目录替换后有明确的文件图标恢复接入位置；正常退出安装并不会自动重启。仅在下一次冷启动恢复，会留下退出后尚未重开的间隔。
 - 现有 [验证清单](./research/macos-custom-app-icon-validation/manifest.json) 支持 API 操作、读回与一次 Finder 视觉观察，尚未完成退出后固定 Dock、系统重启、真实跨版本更新以及集成版完整启动验收。不能将 `applied` 无条件解释为所有系统展示位置已立即刷新。
 
-### 尚需实现验证的条件
+### 实现验收条件
 
 - 提供者初始化或任一原生能力连接失败，不应使无关的 Web Client 功能无限等待；服务注册与能力就绪需要明确区分。
 - 同一消费者连续提交大图、小图时，Blob 转换和 IPC 到达顺序可能不同；需定义并验证同一 Client Context 内的提交顺序，不能只靠 Rust 收到请求后的串行化声称保留用户调用顺序。

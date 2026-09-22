@@ -50,4 +50,4 @@ Promise 拒绝的稳定 `error.code` 有 `unavailable`、`invalid_image`、`imag
 
 Desktop 在每次启动恢复；没有配置时保持系统现有行为。自动更新替换应用后、退出前额外恢复一次。删除应用后重装的恢复发生在新安装首次运行时，要求用户数据保留且应用标识相同。`applied` 表示原生 API 操作完成；Finder 和固定 Dock 的可见刷新仍受 macOS 缓存影响。
 
-开发检查：根目录 `pnpm build`、`pnpm typecheck`、`pnpm --filter @cyunlab/dsh-desktop-capabilities test`；独立消费者和正式 loader 验收为 `pnpm test:integration`。`examples/desktop-app-icon` 仅用于开发验收，不进入安装包。
+开发检查：根目录 `pnpm build`、`pnpm typecheck`、`pnpm --filter @cyunlab/dsh-desktop-capabilities test`；独立消费者和正式 loader 验收为 `pnpm test:integration`。`examples/desktop-app-icon` 仅用于开发验收，不进入安装包。已有测试结果与发布验收边界见 [实现验收记录](../../docs/desktop-app-icon-validation.md)。

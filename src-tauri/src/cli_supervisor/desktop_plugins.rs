@@ -72,10 +72,7 @@ pub(super) fn materialize(runtime_root: &Path, harness_home: &Path) -> Result<()
             Ok(metadata)
                 if metadata.is_file()
                     && !metadata.file_type().is_symlink()
-                    && fs::read(&marker).map_err(|error| error.to_string())? == OWNER =>
-            {
-                ()
-            }
+                    && fs::read(&marker).map_err(|error| error.to_string())? == OWNER => {}
             Ok(_) => return Err("Desktop client package ownership is invalid".into()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 if fs::read_dir(&target)
