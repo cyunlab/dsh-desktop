@@ -1,0 +1,14 @@
+[[permission]]
+identifier = "desktop-client"
+description = "Typed Desktop capability commands exposed to the bundled Web Client provider."
+commands.allow = ["desktop_capabilities_info", "app_icon_snapshot", "app_icon_set_image", "app_icon_reset", "app_icon_retry_apply", "app_update_snapshot", "app_update_open_surface"]
+
+[[permission]]
+identifier = "desktop-startup"
+description = "Packaged startup page lifecycle controls."
+commands.allow = ["startup_snapshot", "startup_retry", "startup_copy_diagnostics"]
+
+[[permission]]
+identifier = "desktop-update-surface"
+description = "Packaged update window confirmation and retry controls."
+commands.allow = ["app_update_restart", "app_update_retry"]

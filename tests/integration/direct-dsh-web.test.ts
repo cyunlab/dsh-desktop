@@ -21,6 +21,9 @@ describe.skipIf(!existsSync(nodeExecutable)).sequential('published dsh web compo
       expect(result.command.args.slice(1)).toEqual(directDshWebArgs(nodeModulesRoot, path.join(workDirectory, 'harness-home')))
       expect(result.command.executable).toBe(nodeExecutable)
       expect(result.html.trim()).not.toBe('')
+      const manifest = JSON.parse(result.html.match(/window\.__DSH_BOOT__ = (.+?)<\/script>/)?.[1] ?? '{}')
+      expect(manifest.entries.map((entry: { id: string }) => entry.id)).toContain('@cyunlab/dsh-desktop-capabilities')
+      expect(manifest.entries.map((entry: { id: string }) => entry.id)).toContain('@cyunlab/dsh-desktop-update-client')
     } finally {
       await rm(outputRoot, { recursive: true, force: true })
     }

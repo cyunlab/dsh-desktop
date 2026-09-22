@@ -11,6 +11,10 @@ use cli_supervisor::{
     build_command_plan, spawn_cli, CliProcess, ExitReason, ProcessExit, StopReport,
     SupervisorError, HOST_ORIGIN,
 };
+use desktop_capabilities::app_icon::tauri_adapter::{
+    app_icon_reset, app_icon_retry_apply, app_icon_set_image, app_icon_snapshot,
+    desktop_capabilities_info, IconService,
+};
 use desktop_capabilities::app_update::tauri_adapter::TauriUpdateRuntime;
 use desktop_capabilities::app_update::{UpdateInput, UpdateSnapshot};
 use lifecycle::{wait_for_readiness, ReadinessWaitError};
@@ -2019,6 +2023,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         last_error: Mutex::new(None),
     });
     app.manage(Arc::clone(&state));
+    app.manage(IconService::new(app.handle()));
     let update_runtime = TauriUpdateRuntime::new(app.handle())?;
     install_update_menu(app, &update_runtime)?;
     app.manage(Arc::clone(&update_runtime));
@@ -2174,6 +2179,11 @@ fn main() {
         startup_snapshot,
         startup_retry,
         startup_copy_diagnostics,
+        desktop_capabilities_info,
+        app_icon_snapshot,
+        app_icon_set_image,
+        app_icon_reset,
+        app_icon_retry_apply,
         app_update_snapshot,
         app_update_open_surface,
         app_update_restart,

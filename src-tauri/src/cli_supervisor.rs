@@ -60,10 +60,9 @@ pub(crate) const HOST_ADDRESS: &str = "127.0.0.1";
 pub(crate) const HOST_PORT: u16 = 3080;
 pub(crate) const HOST_ORIGIN: &str = "http://127.0.0.1:3080/";
 const DESKTOP_UPDATE_PATCH: &str = "@cyunlab/dsh-desktop-update-client/cordis.patch.yml";
-const DESKTOP_UPDATE_CLIENT_ENTRY: &str = "@cyunlab/dsh-desktop-update-client/lib/index.js";
-const DESKTOP_UPDATE_CLIENT_SPECIFIER: &str = "@cyunlab/dsh-desktop-update-client";
+mod desktop_plugins;
 const MATERIALIZED_PATCH_DIRECTORY: &str = ".dsh-desktop/runtime";
-const EXPECTED_DESKTOP_UPDATE_PATCH: &str = "# Desktop-owned overlay mounted by the native shell through `dsh web --patch`.\n- insert:\n    - id: dsh-desktop-update-client\n      name: '@cyunlab/dsh-desktop-update-client'\n";
+const EXPECTED_DESKTOP_UPDATE_PATCH: &str = "# Desktop-owned overlay mounted by the native shell through `dsh web --patch`.\n- insert:\n    - id: dsh-desktop-capabilities\n      name: '@cyunlab/dsh-desktop-capabilities'\n    - id: dsh-desktop-update-client\n      name: '@cyunlab/dsh-desktop-update-client'\n";
 const PINNED_DSH_VERSION: &str = "0.1.0-rc.6";
 #[cfg(windows)]
 const CREATE_NEW_CONSOLE_FLAG: u32 = 0x0000_0010;
@@ -668,7 +667,7 @@ fn resolve_materialized_patch_directory(harness_home: &Path) -> Result<PathBuf, 
     Ok(directory)
 }
 
-/// 只替换 package-owned patch 中唯一精确的 Desktop Client bare specifier。
+/// 保留 Client 图识别所需的包名，并物化由 Desktop 拥有的运行包。
 fn materialize_desktop_update_patch(
     runtime_root: &Path,
     harness_home: &Path,
@@ -678,11 +677,6 @@ fn materialize_desktop_update_patch(
         Path::new(DESKTOP_UPDATE_PATCH),
         "Desktop update patch",
     )?;
-    let client_entry = resolve_closure_file(
-        runtime_root,
-        Path::new(DESKTOP_UPDATE_CLIENT_ENTRY),
-        "Desktop update client entry",
-    )?;
     let source = fs::read_to_string(source_patch)
         .map_err(|error| format!("Desktop update patch cannot be read: {error}"))?;
     if source != EXPECTED_DESKTOP_UPDATE_PATCH {
@@ -690,15 +684,8 @@ fn materialize_desktop_update_patch(
             "Desktop update patch must match the trusted package-owned composition contract".into(),
         );
     }
-    let client_url = tauri::Url::from_file_path(&client_entry)
-        .map_err(|_| "Desktop update client entry cannot be represented as a file URL".to_string())?
-        .to_string();
-    let materialized = source.replacen(
-        &format!("'{DESKTOP_UPDATE_CLIENT_SPECIFIER}'"),
-        &format!("'{client_url}'"),
-        1,
-    );
     let directory = resolve_materialized_patch_directory(harness_home)?;
+    desktop_plugins::materialize(runtime_root, harness_home)?;
     let output = directory.join("cordis.patch.yml");
     if output.exists() {
         let metadata = fs::symlink_metadata(&output).map_err(|error| {
@@ -729,7 +716,7 @@ fn materialize_desktop_update_patch(
         .open(&temporary)
         .map_err(|error| format!("Desktop materialized patch cannot be created: {error}"))?;
     if let Err(error) = file
-        .write_all(materialized.as_bytes())
+        .write_all(source.as_bytes())
         .and_then(|_| file.sync_all())
     {
         drop(file);

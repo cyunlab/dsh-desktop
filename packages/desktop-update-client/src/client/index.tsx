@@ -1,7 +1,6 @@
 import { createElement, useSyncExternalStore } from 'react'
 import type { ReactElement } from 'react'
 import type { AppUpdateCapability, AppUpdateSnapshot } from '@cyunlab/dsh-desktop-capabilities'
-import { createTauriAppUpdateCapability, createUnavailableAppUpdateCapability } from '@cyunlab/dsh-desktop-capabilities'
 import type { SidebarFooterActionOwnerProps } from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import { UPDATE_LOCALE_NAMESPACE, en, translateZh, zh } from './locales.ts'
 import type { UpdateLocaleKey } from './locales.ts'
@@ -168,21 +167,9 @@ export function applyWithCapability(ctx: UpdateClientContext, capability: AppUpd
   }, DesktopUpdateFooterAction), 'dsh-desktop-update: footer action')
 }
 
-export const inject = ['slots', 'locale']
+export const inject = ['desktop', 'slots', 'locale']
 
-/** 判断页面是否运行在 Tauri WebView，普通浏览器不得尝试原生 IPC。 */
-function isTauriPage(windowObject: Window = window) {
-  return '__TAURI_INTERNALS__' in windowObject
-}
-
-/** 创建当前页面可用的最小更新能力，普通浏览器稳定返回 unavailable Adapter。 */
-async function createPageAppUpdateCapability() {
-  if (typeof window === 'undefined' || !isTauriPage()) return createUnavailableAppUpdateCapability()
-  return createTauriAppUpdateCapability()
-}
-
-/** Harness Client loader 入口：解析页面 Adapter 后注册 footer action。 */
-export async function apply(ctx: UpdateClientContext) {
-  const capability = await createPageAppUpdateCapability()
-  applyWithCapability(ctx, capability)
+/** Harness Client loader 入口：消费共享 Desktop 更新能力。 */
+export function apply(ctx: UpdateClientContext & { desktop: { appUpdate: AppUpdateCapability } }) {
+  applyWithCapability(ctx, ctx.desktop.appUpdate)
 }

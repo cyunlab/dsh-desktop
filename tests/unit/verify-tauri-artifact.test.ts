@@ -125,6 +125,13 @@ async function createRuntimeFixture(cliSource: string): Promise<{ root: string; 
   await mkdir(path.dirname(desktopEntry), { recursive: true })
   await writeFile(desktopPatch, trustedDesktopPatch)
   await writeFile(desktopEntry, 'export function apply() {}\n')
+  const providerEntry = path.join(nodeModulesRoot, '@cyunlab', 'dsh-desktop-capabilities', 'lib', 'index.js')
+  await mkdir(path.dirname(providerEntry), { recursive: true })
+  await writeFile(providerEntry, 'export function apply() {}\n')
+  for (const entry of [desktopEntry, providerEntry]) {
+    await writeFile(path.join(path.dirname(entry), 'client.js'), 'client bundle')
+    await writeFile(path.join(path.dirname(entry), '..', 'package.json'), '{}')
+  }
   return { root, contentRoot, eventsFile: path.join(root, 'events.log'), nodeExecutable, nodeModulesRoot, platformName: target.platformName, runtimeArch: target.runtimeArch }
 }
 

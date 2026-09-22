@@ -1,0 +1,3 @@
+# Persist icon choice before applying native targets
+
+Desktop atomically saves a valid application icon choice before separately applying the running and installed application icons, because these operating-system operations can fail independently and cannot be committed as one transaction. A partial native failure retains the new choice, reports each target's result, and permits retry rather than implying that the user's choice was lost or a rollback succeeded. The choice is shared by the same application identity for one operating-system user, survives replacement of the installation while user data remains, and is applied only to the actual running application target.

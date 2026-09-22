@@ -97,6 +97,13 @@ fn write_desktop_patch_fixture(root: &Path, patch: &str) -> PathBuf {
     let entry = package.join("lib/index.js");
     fs::write(&entry, "export function apply() {}\n").unwrap();
     fs::write(package.join("cordis.patch.yml"), patch).unwrap();
+    let provider = root.join("@cyunlab/dsh-desktop-capabilities/lib");
+    fs::create_dir_all(&provider).unwrap();
+    fs::write(provider.join("index.js"), "export function apply() {}\n").unwrap();
+    for library in [package.join("lib"), provider] {
+        fs::write(library.join("client.js"), "client bundle").unwrap();
+        fs::write(library.parent().unwrap().join("package.json"), "{}").unwrap();
+    }
     entry
 }
 
@@ -144,12 +151,12 @@ fn rejects_cli_entry_outside_published_package() {
     fs::remove_dir_all(root).unwrap();
 }
 
-/// 验证 LaunchPlan 使用 isolated Harness Home 内已物化且 URL 编码的 Desktop patch。
+/// 验证 LaunchPlan 保留包名并在 isolated Harness Home 中物化可解析的 Client 包。
 #[test]
 fn materializes_desktop_patch_for_launch_plan() {
     let root = temporary_directory("materialized patch with spaces");
     write_cli_fixture(&root, "lib/bin.js");
-    let entry = write_desktop_patch_fixture(&root, TRUSTED_DESKTOP_PATCH_FIXTURE);
+    write_desktop_patch_fixture(&root, TRUSTED_DESKTOP_PATCH_FIXTURE);
     let harness_home = root.join("isolated-harness-home");
     let plan = build_command_plan(
         root.join("node/bin/node"),
@@ -161,12 +168,9 @@ fn materializes_desktop_patch_for_launch_plan() {
     assert!(plan
         .desktop_patch
         .starts_with(harness_home.canonicalize().unwrap()));
-    let expected_url = tauri::Url::from_file_path(entry.canonicalize().unwrap())
-        .unwrap()
-        .to_string();
     assert_eq!(
         fs::read_to_string(&plan.desktop_patch).unwrap(),
-        format!("# Desktop-owned overlay mounted by the native shell through `dsh web --patch`.\n- insert:\n    - id: dsh-desktop-update-client\n      name: '{expected_url}'\n")
+        TRUSTED_DESKTOP_PATCH_FIXTURE
     );
     fs::remove_dir_all(root).unwrap();
 }
@@ -237,6 +241,7 @@ fn rejects_symlinked_desktop_patch_assets_and_output() {
     fs::remove_file(&entry).unwrap();
     fs::write(&entry, "export function apply() {}\n").unwrap();
     fs::create_dir_all(root.join("harness-home/.dsh-desktop")).unwrap();
+    fs::remove_dir(root.join("harness-home/.dsh-desktop/runtime")).unwrap();
     symlink(
         outside.parent().unwrap(),
         root.join("harness-home/.dsh-desktop/runtime"),

@@ -228,6 +228,65 @@ describe('DeepSeek Harness Desktop Tauri behavior', () => {
   }
 
   if (scenario === 'real-harness') {
+    /** 经真实 DSH loader 和公开服务把图片送入 Rust，再验证提供者重载与恢复默认。 */
+    it('applies a custom icon through the bundled Client provider', async () => {
+      if (process.platform === 'win32') return // Windows 的此场景使用无插件图的启动 fixture。
+      await waitForRealHarness()
+      await browser.waitUntil(async () => browser.execute(() => !document.body.textContent?.includes('Loading plugins…')), { timeout: 45_000 })
+      expect(await browser.execute(() => document.body.textContent ?? '')).not.toContain('Failed to load plugins')
+      const bytes = [...await readFile(new URL('../../src-tauri/src/desktop_capabilities/app_icon/fixtures/transparent-wide.png', import.meta.url))]
+      const result = await browser.execute(async (input: number[], macos: boolean) => {
+        type Capability = {
+          observe(observer: (value: unknown) => void): () => void
+          setImage(image: Blob): Promise<{ selection: { kind: string }; runtime: { kind: string }; installed: { kind: string } }>
+          reset(): Promise<{ selection: { kind: string } }>
+          retryApply(): Promise<{ selection: { kind: string }; runtime: { kind: string } }>
+        }
+        const modules = (window as unknown as { __DSH_MODULES__: { import(id: string): Promise<unknown> } }).__DSH_MODULES__
+        const { Context } = await modules.import('@deepseek-ai/cordis') as { Context: new () => { plugin(plugin: unknown): { dispose(): Promise<void> }; get(name: string): unknown } }
+        const provider = await modules.import('@cyunlab/dsh-desktop-capabilities')
+        const context = new Context()
+        let loaded = context.plugin(provider)
+        // 仅让 Cordis 提供者注册完成，能力自身的异步连接由 setImage 等待。
+        await new Promise(resolve => setTimeout(resolve, 50))
+        let icon = (context.get('desktop') as { appIcon: Capability }).appIcon
+        let snapshot: unknown
+        let stop = icon.observe(value => { snapshot = value })
+        try {
+          if (!macos) {
+            try { await icon.reset(); return { unsupported: false } }
+            catch (error) { return { unsupported: (error as { code: string }).code === 'unavailable' } }
+          }
+          const applied = await icon.setImage(new Blob([new Uint8Array(input)], { type: 'image/png' }))
+          await loaded.dispose()
+          stop()
+          loaded = context.plugin(provider)
+          await new Promise(resolve => setTimeout(resolve, 50))
+          icon = (context.get('desktop') as { appIcon: Capability }).appIcon
+          stop = icon.observe(value => { snapshot = value })
+          const retried = await icon.retryApply()
+          const reset = await icon.reset()
+          return { applied, retried, reset }
+        } catch (error) {
+          const native = window as unknown as { isTauri?: boolean; __TAURI_INTERNALS__?: { invoke(command: string): Promise<unknown> } }
+          const info = await native.__TAURI_INTERNALS__?.invoke('desktop_capabilities_info').catch(String)
+          return { failure: { error: String(error), snapshot, isTauri: native.isTauri, info } }
+        } finally {
+          stop()
+          if (macos) await icon.reset().catch(() => undefined)
+          await loaded.dispose()
+        }
+      }, bytes, process.platform === 'darwin')
+      expect(result.failure).toBeUndefined()
+      if (process.platform === 'darwin') {
+        expect(result.applied?.selection.kind).toBe('custom')
+        expect(result.applied?.runtime.kind).toBe('applied')
+        expect(result.retried?.selection).toEqual(result.applied?.selection)
+        expect(result.reset?.selection.kind).toBe('default')
+        if (process.env.DSH_TEST_APPLICATION_PATH?.includes('.app/')) expect(result.applied?.installed.kind).toBe('applied')
+      } else expect(result.unsupported).toBe(true)
+    })
+
     it('keeps external and non-http popup requests out of the Desktop WebView', async () => {
       const origin = await waitForRealHarness()
       await requestPopup('https://example.com/dsh-e2e')

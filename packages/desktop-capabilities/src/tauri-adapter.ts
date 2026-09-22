@@ -3,8 +3,9 @@ import {
   type AppUpdateCapability,
   type AppUpdateObserver,
   type AppUpdateSnapshot,
-} from './index.js'
+} from './app-update.js'
 import { createAppUpdateCapabilityFacade } from './capability-facade.js'
+import { bounded, boundedListener } from './bridge.js'
 
 /** 包内私有的窄 Tauri 传输边界，不允许调用任意 command。 */
 interface AppUpdateTauriTransport {
@@ -217,9 +218,9 @@ export async function createTauriAppUpdateCapability(): Promise<AppUpdateCapabil
     ])
     return await createTauriAppUpdateCapabilityWithTransport({
       listenSnapshot: async observer =>
-        listen<unknown>('app-update:snapshot', event => observer(event.payload)),
-      readSnapshot: async () => invoke<unknown>('app_update_snapshot'),
-      openSurface: async () => invoke<void>('app_update_open_surface'),
+        boundedListener(listen<unknown>('app-update:snapshot', event => observer(event.payload))),
+      readSnapshot: async () => bounded(invoke<unknown>('app_update_snapshot')),
+      openSurface: async () => bounded(invoke<void>('app_update_open_surface')),
     })
   } catch (error) {
     if (error instanceof AppUpdateCapabilityError) throw error

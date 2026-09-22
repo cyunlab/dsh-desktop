@@ -7,6 +7,7 @@ edition = "2021"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+cc = "1"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -53,3 +54,4 @@ custom-protocol = ["tauri/custom-protocol"]
 wdio = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver"]
 
 [dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }

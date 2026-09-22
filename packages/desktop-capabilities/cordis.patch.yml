@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-desktop-capabilities
+      name: '@cyunlab/dsh-desktop-capabilities'

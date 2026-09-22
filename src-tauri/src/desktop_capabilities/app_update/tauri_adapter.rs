@@ -1129,7 +1129,14 @@ impl TauriUpdateRuntime {
             .as_mut()
             .ok_or_else(|| "update staging unavailable".to_string())?;
         let mut installer = PlatformInstaller::new(app);
-        install_verified_offline(repository, &mut installer, relaunch)
+        let outcome = install_verified_offline(repository, &mut installer, relaunch)?;
+        #[cfg(target_os = "macos")]
+        if let Some(icons) = app
+            .try_state::<Arc<crate::desktop_capabilities::app_icon::tauri_adapter::IconService>>()
+        {
+            icons.restore_after_install();
+        }
+        Ok(outcome)
     }
 }
 

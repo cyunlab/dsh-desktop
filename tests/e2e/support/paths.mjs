@@ -3,6 +3,7 @@ import path from 'node:path'
 
 /** 返回当前平台的 Tauri debug 应用路径。 */
 export function applicationPath() {
+  if (process.env.DSH_TEST_APPLICATION_PATH) return path.resolve(process.env.DSH_TEST_APPLICATION_PATH)
   const name = process.platform === 'win32' ? 'deepseek-harness-desktop.exe' : 'deepseek-harness-desktop'
   return path.resolve('src-tauri', 'target', 'debug', name)
 }

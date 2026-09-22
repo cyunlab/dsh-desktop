@@ -7,6 +7,7 @@ import { createConnection } from 'node:net'
 import { pathToFileURL } from 'node:url'
 import { getNodeTarget, withDirectoryLock } from './ensure-official-node.mjs'
 import { packagedDshCliCommand } from './runtime-closure.mjs'
+import { materializeDesktopClientPackages, resolveClosureFile } from './desktop-client-composition.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
 const MAX_HTML_BYTES = 64 * 1024
@@ -17,24 +18,8 @@ const WINDOWS_JOB_CONTROLLER = path.join(root, 'scripts', 'windows-job-controlle
 export const FIXED_HOST_ORIGIN = 'http://127.0.0.1:3080/'
 const DESKTOP_UPDATE_PACKAGE = '@cyunlab/dsh-desktop-update-client'
 const DESKTOP_UPDATE_PATCH = path.join(DESKTOP_UPDATE_PACKAGE, 'cordis.patch.yml')
-const DESKTOP_UPDATE_ENTRY = path.join(DESKTOP_UPDATE_PACKAGE, 'lib', 'index.js')
 const MATERIALIZED_PATCH_DIRECTORY = path.join('.dsh-desktop', 'runtime')
-const EXPECTED_DESKTOP_UPDATE_PATCH = "# Desktop-owned overlay mounted by the native shell through `dsh web --patch`.\n- insert:\n    - id: dsh-desktop-update-client\n      name: '@cyunlab/dsh-desktop-update-client'\n"
-
-/** 解析 verified runtime closure 内不经过 symlink 的普通文件。 */
-function resolveClosureFile(nodeModulesRoot, relativePath, label) {
-  const closureRoot = realpathSync(nodeModulesRoot)
-  let cursor = closureRoot
-  for (const component of relativePath.split(/[\\/]+/)) {
-    cursor = path.join(cursor, component)
-    const metadata = lstatSync(cursor)
-    if (metadata.isSymbolicLink()) throw new Error(`${label} must not be a symbolic link`)
-  }
-  const resolved = realpathSync(cursor)
-  if (resolved !== closureRoot && !resolved.startsWith(closureRoot + path.sep)) throw new Error(`${label} escapes the runtime closure`)
-  if (!lstatSync(resolved).isFile()) throw new Error(`${label} must be a regular file`)
-  return resolved
-}
+const EXPECTED_DESKTOP_UPDATE_PATCH = "# Desktop-owned overlay mounted by the native shell through `dsh web --patch`.\n- insert:\n    - id: dsh-desktop-capabilities\n      name: '@cyunlab/dsh-desktop-capabilities'\n    - id: dsh-desktop-update-client\n      name: '@cyunlab/dsh-desktop-update-client'\n"
 
 /** 在 isolated Harness Home 中创建并验证 Desktop 私有物化目录。 */
 function resolveMaterializedPatchDirectory(harnessHome) {
@@ -55,15 +40,15 @@ function resolveMaterializedPatchDirectory(harnessHome) {
   return resolved
 }
 
-/** 只替换 package-owned patch 中唯一精确的 Desktop Client bare specifier。 */
+/** 保留 Client 图识别所需的包名，并物化由 Desktop 拥有的运行包。 */
 function materializeDesktopUpdatePatch(nodeModulesRoot, harnessHome) {
   const sourcePatch = resolveClosureFile(nodeModulesRoot, DESKTOP_UPDATE_PATCH, 'Desktop update patch')
-  const clientEntry = resolveClosureFile(nodeModulesRoot, DESKTOP_UPDATE_ENTRY, 'Desktop update client entry')
   const source = readFileSync(sourcePatch, 'utf8').replaceAll('\r\n', '\n')
   if (source !== EXPECTED_DESKTOP_UPDATE_PATCH) {
     throw new Error('Desktop update patch must match the trusted package-owned composition contract')
   }
   const outputDirectory = resolveMaterializedPatchDirectory(harnessHome)
+  materializeDesktopClientPackages(nodeModulesRoot, harnessHome)
   const output = path.join(outputDirectory, 'cordis.patch.yml')
   if (existsSync(output)) {
     const metadata = lstatSync(output)
@@ -73,9 +58,7 @@ function materializeDesktopUpdatePatch(nodeModulesRoot, harnessHome) {
   const temporary = path.join(outputDirectory, `.desktop-update-client.${process.pid}.${Date.now()}.tmp`)
   const descriptor = openSync(temporary, 'wx', 0o600)
   try {
-    const clientUrl = pathToFileURL(clientEntry).href
-    const materialized = source.replace(`'${DESKTOP_UPDATE_PACKAGE}'`, `'${clientUrl}'`)
-    writeFileSync(descriptor, materialized, 'utf8')
+    writeFileSync(descriptor, source, 'utf8')
   } finally {
     closeSync(descriptor)
   }

@@ -209,6 +209,7 @@ async function inspectInstalledRuntimeTree(root, executable, endpoint, publicKey
   const nodeModules = closure.slice(0, -path.join('@deepseek-ai', 'dsh', 'package.json').length)
   const required = [
     ['Desktop capability package', '@cyunlab/dsh-desktop-capabilities/lib/index.js'],
+    ['Desktop capability provider', '@cyunlab/dsh-desktop-capabilities/lib/client.js'],
     ['Desktop update-client package', '@cyunlab/dsh-desktop-update-client/lib/client.js'],
     ['composition patch', '@cyunlab/dsh-desktop-update-client/cordis.patch.yml'],
   ]

@@ -3,7 +3,7 @@
   "app": {
     "withGlobalTauri": true,
     "security": {
-      "capabilities": [{
+      "capabilities": ["desktop-capabilities", "desktop-startup", "desktop-update-surface", {
         "identifier": "e2e",
         "description": "Debug-only WebdriverIO permissions for desktop behavior tests.",
         "windows": ["main"],

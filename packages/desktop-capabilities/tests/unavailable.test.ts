@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   AppUpdateCapabilityError,
   createUnavailableAppUpdateCapability,
-} from '../src/index.js'
+} from '../src/app-update.js'
 
 describe('unavailable AppUpdateCapability', () => {
   it('represents a normal browser as unavailable immediately', () => {

@@ -169,3 +169,23 @@ A typed, task-level native behavior supplied by the Desktop shell to a Desktop c
 ### Desktop capability bridge
 
 The Desktop-owned Module that presents typed Desktop capabilities to plugins and adapts them to Rust-owned native behavior. It does not expose a generic native invocation Interface.
+
+### Desktop capability provider
+
+A Desktop client plugin that makes Desktop capabilities available to other Client plugins as shared services. Native authority and persistent user choices remain owned by Desktop.
+
+### Desktop capability contract
+
+The versioned behavior and result semantics that a Client plugin can rely on when using Desktop capabilities. Contract compatibility is independent of the distribution and release schedules of Desktop and its consuming plugins.
+
+### Application icon choice
+
+A user's saved choice of the default or a custom Desktop application icon, shared by installations of the same application identity for that operating-system user. The saved choice and whether each icon target currently displays it are separate facts.
+
+### Running application icon
+
+The icon associated with a running Desktop process, including its presence in the macOS Dock.
+
+### Installed application icon
+
+The icon associated with a particular Desktop application on disk, including its representation in macOS Finder. Its scope is the application file rather than the lifetime of a running process.

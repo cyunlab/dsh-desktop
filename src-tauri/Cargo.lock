@@ -839,8 +839,10 @@ name = "deepseek-harness-desktop"
 version = "2.1.12"
 dependencies = [
  "base64 0.22.1",
+ "cc",
  "flate2",
  "futures-util",
+ "image",
  "libc",
  "memmap2",
  "minisign-verify",

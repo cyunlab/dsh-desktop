@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs'
 import { mkdtemp, mkdir, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { directDshWebArgs, formatWindowsControllerExitError, ownProcessTree, processTreeHasExited, readPositiveMilliseconds, stopCliProcess, terminateProcessTree, waitForListenerClosed, windowsJobControllerArguments } from '../../scripts/smoke-dsh-cli.mjs'
 
@@ -22,10 +21,17 @@ describe('published dsh CLI smoke cleanup', () => {
     await mkdir(path.join(packageRoot, 'lib'), { recursive: true })
     await writeFile(path.join(packageRoot, 'cordis.patch.yml'), patch)
     await writeFile(path.join(packageRoot, 'lib', 'index.js'), 'export function apply() {}\n')
+    const provider = path.join(root, '@cyunlab', 'dsh-desktop-capabilities', 'lib')
+    await mkdir(provider, { recursive: true })
+    await writeFile(path.join(provider, 'index.js'), 'export function apply() {}\n')
+    for (const directory of [packageRoot, path.dirname(provider)]) {
+      await writeFile(path.join(directory, 'package.json'), '{}')
+      await writeFile(path.join(directory, 'lib', 'client.js'), 'client bundle')
+    }
     return packageRoot
   }
 
-  /** Desktop patch 必须物化到隔离 Home，并把唯一 package specifier 改成 closure 内编码后的 file URL。 */
+  /** Desktop patch 保留包名，使 profile 标准包解析与 Client 图使用同一身份。 */
   it('materializes the packaged Desktop patch through dsh web --patch', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'dsh-smoke-patch-root-'))
     const harnessHome = await mkdtemp(path.join(tmpdir(), 'dsh-smoke-patch-home-'))
@@ -41,8 +47,43 @@ describe('published dsh CLI smoke cleanup', () => {
     ])
     expect(materializedPatch.startsWith(await realpath(harnessHome) + path.sep)).toBe(true)
     expect(await readFile(materializedPatch, 'utf8')).toBe(
-      `# Desktop-owned overlay mounted by the native shell through \`dsh web --patch\`.\n- insert:\n    - id: dsh-desktop-update-client\n      name: '${pathToFileURL(await realpath(path.join(packageRoot, 'lib', 'index.js'))).href}'\n`
+      trustedDesktopPatch
     )
+    expect(await readFile(path.join(harnessHome, 'node_modules', '@cyunlab', 'dsh-desktop-capabilities', 'lib', 'client.js'), 'utf8')).toBe('client bundle')
+    await writeFile(path.join(nodeModulesRoot, '@cyunlab', 'dsh-desktop-capabilities', 'lib', 'client.js'), 'updated client bundle')
+    directDshWebArgs(nodeModulesRoot, harnessHome)
+    expect(await readFile(path.join(harnessHome, 'node_modules', '@cyunlab', 'dsh-desktop-capabilities', 'lib', 'client.js'), 'utf8')).toBe('updated client bundle')
+  })
+
+  /** 缺少提供者 Host 入口时拒绝启动，不能留下永久等待的内置更新消费者。 */
+  it('requires the bundled Desktop provider entry', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'dsh-provider-entry-'))
+    const home = await mkdtemp(path.join(tmpdir(), 'dsh-provider-home-'))
+    try {
+      await writeDesktopPatchFixture(root)
+      await rm(path.join(root, '@cyunlab', 'dsh-desktop-capabilities', 'lib', 'index.js'))
+      expect(() => directDshWebArgs(root, home)).toThrow()
+    } finally {
+      await rm(root, { recursive: true, force: true })
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
+  /** 保留用户自行放置的同名包，禁止把它误认为 Desktop 可覆盖的缓存。 */
+  it('refuses to overwrite an unmanaged package in Harness Home', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'dsh-client-owned-root-'))
+    const home = await mkdtemp(path.join(tmpdir(), 'dsh-client-owned-home-'))
+    try {
+      await writeDesktopPatchFixture(root)
+      const userFile = path.join(home, 'node_modules', '@cyunlab', 'dsh-desktop-capabilities', 'user.txt')
+      await mkdir(path.dirname(userFile), { recursive: true })
+      await writeFile(userFile, 'keep')
+      expect(() => directDshWebArgs(root, home)).toThrow('unmanaged')
+      expect(await readFile(userFile, 'utf8')).toBe('keep')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+      await rm(home, { recursive: true, force: true })
+    }
   })
 
   /** Windows checkout 的 CRLF 只属于文本传输差异，物化后仍必须写出 canonical LF 契约。 */
@@ -53,7 +94,7 @@ describe('published dsh CLI smoke cleanup', () => {
       const packageRoot = await writeDesktopPatchFixture(root, trustedDesktopPatch.replaceAll('\n', '\r\n'))
       const materializedPatch = directDshWebArgs(path.resolve(packageRoot, '..', '..'), harnessHome)[2]
       expect(await readFile(materializedPatch, 'utf8')).not.toContain('\r')
-      expect(await readFile(materializedPatch, 'utf8')).toContain(pathToFileURL(await realpath(path.join(packageRoot, 'lib', 'index.js'))).href)
+      expect(await readFile(materializedPatch, 'utf8')).toBe(trustedDesktopPatch)
     } finally {
       await rm(root, { recursive: true, force: true })
       await rm(harnessHome, { recursive: true, force: true })

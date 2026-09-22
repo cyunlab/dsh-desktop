@@ -3,7 +3,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
   type AppUpdateCapability,
   createUnavailableAppUpdateCapability,
-} from '../src/index.js'
+} from '../src/app-update.js'
 import { createInMemoryAppUpdateCapability } from '../src/testing.js'
 
 describe('AppUpdateCapability public surface', () => {

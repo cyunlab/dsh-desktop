@@ -113,7 +113,7 @@ describe('Desktop update client', () => {
   /** 普通浏览器使用 unavailable Adapter，正式 apply 仍不得渲染 Desktop action。 */
   it('renders no Desktop action in a normal browser', async () => {
     const runtime = clientContext()
-    await apply(runtime.ctx)
+    await apply({ ...runtime.ctx, desktop: { appUpdate: capabilityWith({ kind: 'unavailable' }).capability } })
     const registration = runtime.registrations[0]
     const Component = registration?.component as (props: { wide: boolean; t: typeof translateZh }) => ReturnType<typeof UpdateIndicator>
     expect(renderToStaticMarkup(<Component wide t={translateZh} />)).toBe('')
