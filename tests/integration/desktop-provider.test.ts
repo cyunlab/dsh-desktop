@@ -65,7 +65,7 @@ it('builds an external consumer without the private package and reloads the shar
     await vi.waitFor(() => expect(ctx.get('desktopIconExample')).toBeDefined())
     const service = ctx.get('desktopIconExample') as IconExample
     expect(service.appIcon).toBe((ctx.get('desktop') as DesktopCapabilities).appIcon)
-    expect(service.snapshot()).toEqual({ kind: 'unavailable', reason: 'not_desktop' })
+    expect(Object.keys(service.appIcon).sort()).toEqual(['reset', 'setImage'])
     await expect(service.appIcon.setImage(new Blob(['image']))).rejects.toMatchObject({ code: 'unavailable' })
     expect(loader.loadCache.get(exampleId)?.edges.size).toBe(0)
     expect(loader.loadCache.get(providerId)?.edges.size).toBe(0)

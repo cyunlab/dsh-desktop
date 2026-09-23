@@ -239,10 +239,8 @@ describe('DeepSeek Harness Desktop Tauri behavior', () => {
         type Selection = { kind: string; imageId?: string; previewDataUrl?: string }
         type ApplyResult = { selection: Selection; runtime: { kind: string }; installed: { kind: string } }
         type Capability = {
-          observe(observer: (value: unknown) => void): () => void
           setImage(image: Blob): Promise<ApplyResult>
           reset(): Promise<ApplyResult>
-          retryApply(): Promise<ApplyResult>
         }
         const modules = (window as unknown as { __DSH_MODULES__: { import(id: string): Promise<unknown> } }).__DSH_MODULES__
         const { Context } = await modules.import('@deepseek-ai/cordis') as { Context: new () => { plugin(plugin: unknown): { dispose(): Promise<void> }; get(name: string): unknown } }
@@ -252,8 +250,6 @@ describe('DeepSeek Harness Desktop Tauri behavior', () => {
         // 仅让 Cordis 提供者注册完成，能力自身的异步连接由 setImage 等待。
         await new Promise(resolve => setTimeout(resolve, 50))
         let icon = (context.get('desktop') as { appIcon: Capability }).appIcon
-        let snapshot: unknown
-        let stop = icon.observe(value => { snapshot = value })
         try {
           if (!macos) {
             try { await icon.reset(); return { unsupported: false } }
@@ -261,37 +257,30 @@ describe('DeepSeek Harness Desktop Tauri behavior', () => {
           }
           const applied = await icon.setImage(new Blob([new Uint8Array(input)], { type: 'image/png' }))
           await loaded.dispose()
-          stop()
           loaded = context.plugin(provider)
           await new Promise(resolve => setTimeout(resolve, 50))
           icon = (context.get('desktop') as { appIcon: Capability }).appIcon
-          stop = icon.observe(value => { snapshot = value })
-          const retried = await icon.retryApply()
           const reset = await icon.reset()
-          return { applied, retried, reset }
+          return { applied, reset, methods: Object.keys(icon).sort() }
         } catch (error) {
           const native = window as unknown as { isTauri?: boolean; __TAURI_INTERNALS__?: { invoke(command: string): Promise<unknown> } }
           const info = await native.__TAURI_INTERNALS__?.invoke('desktop_capabilities_info').catch(String)
-          return { failure: { error: String(error), snapshot, isTauri: native.isTauri, info } }
+          return { failure: { error: String(error), isTauri: native.isTauri, info } }
         } finally {
-          stop()
           if (macos) await icon.reset().catch(() => undefined)
           await loaded.dispose()
         }
       }, bytes, process.platform === 'darwin')
       expect(result.failure).toBeUndefined()
       if (process.platform === 'darwin') {
+        expect(result.methods).toEqual(['reset', 'setImage'])
         expect(result.applied?.selection.kind).toBe('custom')
         expect(result.applied?.runtime.kind).toBe('applied')
-        // 预览会从保存的 PNG 重新采样；持久化选择的身份由 imageId 决定。
-        expect(result.retried?.selection).toMatchObject({ kind: 'custom', imageId: result.applied?.selection.imageId })
-        expect(result.retried?.selection.previewDataUrl).toMatch(/^data:image\/png;base64,/)
-        expect(result.retried?.runtime.kind).toBe('applied')
+        expect(result.applied?.selection.previewDataUrl).toMatch(/^data:image\/png;base64,/)
         expect(result.reset?.selection.kind).toBe('default')
         expect(result.reset?.runtime.kind).toBe('applied')
         if (process.env.DSH_TEST_APPLICATION_PATH?.includes('.app/')) {
           expect(result.applied?.installed.kind).toBe('applied')
-          expect(result.retried?.installed.kind).toBe('applied')
           expect(result.reset?.installed.kind).toBe('applied')
         }
       } else expect(result.unsupported).toBe(true)

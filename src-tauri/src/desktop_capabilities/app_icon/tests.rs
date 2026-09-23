@@ -37,16 +37,15 @@ impl IconPlatform for FakePlatform {
 
 /// 部分原生失败仍保存用户选择，并能由新进程恢复。
 #[test]
-fn partial_application_survives_reopening_and_retry() {
+fn partial_application_survives_reopening_and_restore() {
     let home = tempfile::tempdir().unwrap();
     let first = IconRuntime::new(
         Some(home.path().to_owned()),
         Arc::new(FakePlatform {
             fail_installed: true,
         }),
-        Box::new(|_| {}),
     );
-    let result = first.set_image(b"normalized user image").unwrap().result;
+    let result = first.set_image(b"normalized user image").unwrap();
     assert_eq!(result.runtime, TargetResult::Applied);
     assert!(matches!(result.installed, TargetResult::Failed { .. }));
     drop(first);
@@ -55,9 +54,8 @@ fn partial_application_survives_reopening_and_retry() {
         Arc::new(FakePlatform {
             fail_installed: false,
         }),
-        Box::new(|_| {}),
     );
-    let recovered = second.restore().unwrap().unwrap().result;
+    let recovered = second.restore().unwrap().unwrap();
     assert_eq!(recovered.selection, result.selection);
     assert_eq!(recovered.installed, TargetResult::Applied);
 }
@@ -69,7 +67,6 @@ fn runtime(root: &std::path::Path) -> IconRuntime {
         Arc::new(FakePlatform {
             fail_installed: false,
         }),
-        Box::new(|_| {}),
     )
 }
 
@@ -80,14 +77,9 @@ fn reset_is_persisted_and_absent_configuration_does_not_apply() {
     let first = runtime(home.path());
     assert!(first.restore().unwrap().is_none());
     first.set_image(b"old icon").unwrap();
-    assert_eq!(first.reset().unwrap().result.selection, Selection::Default);
+    assert_eq!(first.reset().unwrap().selection, Selection::Default);
     assert_eq!(
-        runtime(home.path())
-            .restore()
-            .unwrap()
-            .unwrap()
-            .result
-            .selection,
+        runtime(home.path()).restore().unwrap().unwrap().selection,
         Selection::Default
     );
     assert_eq!(
@@ -103,7 +95,7 @@ fn reset_is_persisted_and_absent_configuration_does_not_apply() {
 fn rejected_image_and_failed_commit_keep_previous_choice() {
     let home = tempfile::tempdir().unwrap();
     let first = runtime(home.path());
-    let old = first.set_image(b"previous image").unwrap().result.selection;
+    let old = first.set_image(b"previous image").unwrap().selection;
     assert_eq!(first.set_image(&[]).unwrap_err().code, "invalid_image");
     assert_eq!(
         first
@@ -121,23 +113,15 @@ fn rejected_image_and_failed_commit_keep_previous_choice() {
         first.set_image(b"new image").unwrap_err().code,
         "storage_failed"
     );
-    assert!(
-        matches!(first.snapshot().snapshot, IconSnapshot::Available { busy: false, selection: Some(ref choice), .. } if choice == &old)
-    );
     std::fs::remove_dir(&config).unwrap();
     std::fs::write(&config, previous).unwrap();
     assert_eq!(
-        runtime(home.path())
-            .restore()
-            .unwrap()
-            .unwrap()
-            .result
-            .selection,
+        runtime(home.path()).restore().unwrap().unwrap().selection,
         old
     );
 }
 
-/// 损坏配置和缺失图片均成为可恢复诊断，不默默覆盖用户选择。
+/// 损坏配置和缺失图片均返回错误，不默默覆盖用户选择。
 #[test]
 fn unreadable_state_is_reported_and_can_be_reset() {
     let home = tempfile::tempdir().unwrap();
@@ -148,39 +132,14 @@ fn unreadable_state_is_reported_and_can_be_reset() {
         first.restore().unwrap_err().code,
         "configuration_unreadable"
     );
-    assert!(matches!(
-        first.snapshot().snapshot,
-        IconSnapshot::Available {
-            selection: None,
-            problem: Some(IconProblem {
-                code: "configuration_unreadable",
-                ..
-            }),
-            ..
-        }
-    ));
-    let choice = first
-        .set_image(b"image to remove")
-        .unwrap()
-        .result
-        .selection;
+    let choice = first.set_image(b"image to remove").unwrap().selection;
     let Selection::Custom { image_id, .. } = &choice else {
         panic!("Expected custom icon")
     };
     std::fs::remove_file(home.path().join(format!("icons/{image_id}.png"))).unwrap();
     assert_eq!(
-        first.retry_apply().unwrap_err().code,
+        first.restore().unwrap_err().code,
         "configuration_unreadable"
     );
-    assert!(matches!(
-        first.snapshot().snapshot,
-        IconSnapshot::Available {
-            problem: Some(IconProblem {
-                code: "image_missing",
-                ..
-            }),
-            ..
-        }
-    ));
-    assert_eq!(first.reset().unwrap().result.selection, Selection::Default);
+    assert_eq!(first.reset().unwrap().selection, Selection::Default);
 }

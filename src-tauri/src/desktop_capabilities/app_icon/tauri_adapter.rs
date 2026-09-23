@@ -1,8 +1,8 @@
-use super::{IconError, IconMutation, IconRuntime, OrderedIconSnapshot, MAX_INPUT_BYTES};
+use super::{ApplyResult, IconError, IconRuntime, MAX_INPUT_BYTES};
 use std::sync::{mpsc, Arc};
 use tauri::{
     ipc::{InvokeBody, Request},
-    AppHandle, Emitter, Manager, State,
+    AppHandle, Manager, State,
 };
 use tokio::sync::oneshot;
 
@@ -13,14 +13,12 @@ mod macos;
 enum Operation {
     Set(Vec<u8>),
     Reset,
-    Retry,
     Restore,
 }
-type Reply = Result<Option<IconMutation>, IconError>;
+type Reply = Result<Option<ApplyResult>, IconError>;
 
 /// Desktop 自有队列，与 Host、WebView 和提供者插件的生命周期独立。
 pub struct IconService {
-    runtime: Arc<IconRuntime>,
     sender: mpsc::Sender<(Operation, oneshot::Sender<Reply>)>,
 }
 
@@ -32,28 +30,24 @@ impl IconService {
             .app_data_dir()
             .ok()
             .map(|path| path.join("appearance"));
-        let publisher = app.clone();
-        let runtime = Arc::new(IconRuntime::new(
-            data,
-            platform(app),
-            Box::new(move |snapshot| {
-                let _ = publisher.emit("app-icon:snapshot", snapshot);
-            }),
-        ));
+        let runtime = Arc::new(IconRuntime::new(data, platform(app)));
         let (sender, receiver) = mpsc::channel::<(Operation, oneshot::Sender<Reply>)>();
         let worker = Arc::clone(&runtime);
         std::thread::spawn(move || {
             for (operation, reply) in receiver {
+                let restoring = matches!(operation, Operation::Restore);
                 let result = match operation {
                     Operation::Set(bytes) => worker.set_image(&bytes).map(Some),
                     Operation::Reset => worker.reset().map(Some),
-                    Operation::Retry => worker.retry_apply().map(Some),
                     Operation::Restore => worker.restore(),
                 };
+                if restoring && result.is_err() {
+                    eprintln!("Saved application icon could not be restored.");
+                }
                 let _ = reply.send(result);
             }
         });
-        let service = Arc::new(Self { runtime, sender });
+        let service = Arc::new(Self { sender });
         if cfg!(target_os = "macos") {
             let _ = service.submit(Operation::Restore);
         }
@@ -122,7 +116,7 @@ impl super::IconPlatform for UnsupportedPlatform {
 fn connection_lost() -> IconError {
     IconError {
         code: "connection_lost",
-        message: "The Desktop icon connection was lost. Read the current state before retrying.",
+        message: "The Desktop icon connection was lost; the request may already have been saved.",
     }
 }
 
@@ -132,14 +126,8 @@ pub fn desktop_capabilities_info() -> serde_json::Value {
     serde_json::json!({ "protocolVersion": 1, "appUpdate": 1, "appIcon": if cfg!(target_os = "macos") { Some(1) } else { None } })
 }
 
-/// 返回图标的完整有序状态。
-#[tauri::command]
-pub fn app_icon_snapshot(state: State<'_, Arc<IconService>>) -> OrderedIconSnapshot {
-    state.runtime.snapshot()
-}
-
 /// 等待排队操作完成，内部恢复操作以外的命令总有应用结果。
-async fn complete(reply: oneshot::Receiver<Reply>) -> Result<IconMutation, IconError> {
+async fn complete(reply: oneshot::Receiver<Reply>) -> Result<ApplyResult, IconError> {
     reply
         .await
         .map_err(|_| connection_lost())??
@@ -151,7 +139,7 @@ async fn complete(reply: oneshot::Receiver<Reply>) -> Result<IconMutation, IconE
 pub async fn app_icon_set_image(
     state: State<'_, Arc<IconService>>,
     request: Request<'_>,
-) -> Result<IconMutation, IconError> {
+) -> Result<ApplyResult, IconError> {
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err(IconError::invalid());
     };
@@ -166,14 +154,6 @@ pub async fn app_icon_set_image(
 
 /// 原子保存默认选择并独立清除两个原生目标。
 #[tauri::command]
-pub async fn app_icon_reset(state: State<'_, Arc<IconService>>) -> Result<IconMutation, IconError> {
+pub async fn app_icon_reset(state: State<'_, Arc<IconService>>) -> Result<ApplyResult, IconError> {
     complete(state.submit(Operation::Reset)?).await
-}
-
-/// 使用 Desktop 已保存的选择重试，插件无需保留图片。
-#[tauri::command]
-pub async fn app_icon_retry_apply(
-    state: State<'_, Arc<IconService>>,
-) -> Result<IconMutation, IconError> {
-    complete(state.submit(Operation::Retry)?).await
 }

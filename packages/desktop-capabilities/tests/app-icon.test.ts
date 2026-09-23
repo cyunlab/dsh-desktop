@@ -3,36 +3,30 @@ import { createUnavailableAppIconCapability } from '../src/app-icon.js'
 import { createAppIconAdapter } from '../src/app-icon-adapter.js'
 
 describe('AppIconCapability', () => {
-  /** 部分失败保留结果，且旧响应不能覆盖新事件。 */
-  it('keeps a saved choice when the file icon fails and does not replace a newer event with an older response', async () => {
-    let publish: (value: unknown) => void = () => undefined
-    const saved = { kind: 'custom', imageId: 'a'.repeat(64) }
-    const result = { selection: saved, runtime: { kind: 'applied' }, installed: { kind: 'failed', code: 'native_failure', message: 'File icon could not be changed.' } }
-    const latest = { kind: 'available', busy: false, selection: { kind: 'default' }, runtime: { kind: 'applied' }, installed: { kind: 'applied' } }
+  /** 原生文件图标失败仍返回已保存选择和两个目标的独立结果。 */
+  it('returns a saved choice when applying the installed icon fails', async () => {
+    const result = {
+      selection: { kind: 'custom', imageId: 'a'.repeat(64) },
+      runtime: { kind: 'applied' },
+      installed: { kind: 'failed', code: 'native_failure', message: 'File icon could not be changed.' },
+    }
     const adapter = createAppIconAdapter({
-      probe: async () => undefined,
-      listen: async observer => { publish = observer; return () => undefined },
-      snapshot: async () => ({ sequence: 0, snapshot: latest }),
-      mutate: async (_operation, bytes) => {
+      probe: async () => true,
+      mutate: async (operation, bytes) => {
+        expect(operation).toBe('set_image')
         expect(bytes).toEqual(new Uint8Array([1, 2, 3]))
-        publish({ sequence: 3, snapshot: latest })
-        return { sequence: 2, snapshot: { ...latest, ...result }, result }
+        return result
       },
     })
-    const observed: unknown[] = []
-    adapter.capability.observe(snapshot => observed.push(snapshot))
     await expect(adapter.capability.setImage(new Blob([new Uint8Array([1, 2, 3])]))).resolves.toEqual(result)
-    expect(observed.at(-1)).toEqual(latest)
     adapter.dispose()
   })
-  /** 普通浏览器仍有稳定接口，修改请求明确拒绝。 */
-  it('reports unavailable in a browser and rejects changes without accepting a file', async () => {
-    const capability = createUnavailableAppIconCapability('not_desktop')
-    const snapshots: unknown[] = []
-    const stop = capability.observe(snapshot => snapshots.push(snapshot))
-    expect(snapshots).toEqual([{ kind: 'unavailable', reason: 'not_desktop' }])
+
+  /** 普通浏览器保留两个稳定方法，并明确拒绝修改请求。 */
+  it('reports unavailable in a browser', async () => {
+    const capability = createUnavailableAppIconCapability()
+    expect(Object.keys(capability).sort()).toEqual(['reset', 'setImage'])
     await expect(capability.setImage(new Blob(['image']))).rejects.toMatchObject({ code: 'unavailable' })
     await expect(capability.reset()).rejects.toMatchObject({ code: 'unavailable' })
-    stop()
   })
 })

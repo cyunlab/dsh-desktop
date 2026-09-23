@@ -1,10 +1,9 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import { listen } from '@tauri-apps/api/event'
 import { createAppIconAdapter } from './app-icon-adapter.js'
 import { createUnavailableAppIconCapability } from './app-icon.js'
 import { createTauriAppUpdateCapability, createUnavailableAppUpdateCapability } from './app-update.js'
 import type { AppUpdateCapability, AppUpdateObserver, DesktopCapabilities } from './contract.js'
-import { bounded, boundedListener } from './bridge.js'
+import { bounded } from './bridge.js'
 
 /** 隔离更新能力初始化和观察者异常，公开对象始终保持稳定。 */
 function createUpdateRuntime(native: boolean): { capability: AppUpdateCapability; dispose(): void } {
@@ -42,18 +41,11 @@ export function createDesktopRuntime(): { capabilities: DesktopCapabilities; dis
     async probe() {
       try {
         const info = await bounded(invoke<{ protocolVersion: number; appIcon: number | null }>('desktop_capabilities_info'))
-        if (info.protocolVersion !== 1) return 'incompatible_sdk'
-        if (info.appIcon === null) return 'unsupported_platform'
-        return info.appIcon === 1 ? undefined : 'incompatible_sdk'
-      } catch {
-        try { await bounded(invoke('app_update_snapshot')); return 'desktop_upgrade_required' }
-        catch { return 'connection_failed' }
-      }
+        return info.protocolVersion === 1 && info.appIcon === 1
+      } catch { return false }
     },
-    listen: observer => boundedListener(listen<unknown>('app-icon:snapshot', event => observer(event.payload))),
-    snapshot: () => bounded(invoke('app_icon_snapshot')),
     mutate: (operation, bytes) => bounded(invoke(`app_icon_${operation}`, bytes), 30_000),
-  }) : { capability: createUnavailableAppIconCapability('not_desktop'), dispose() {} }
+  }) : { capability: createUnavailableAppIconCapability(), dispose() {} }
   return {
     capabilities: Object.freeze({ apiVersion: 1, appUpdate: update.capability, appIcon: icon.capability }),
     /** 按提供者生命周期释放全部领域桥接。 */

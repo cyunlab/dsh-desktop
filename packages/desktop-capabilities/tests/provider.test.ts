@@ -24,9 +24,8 @@ it('shares a browser-safe service and cleans its consumers when the provider unl
   const loaded = ctx.plugin(provider)
   await settle()
   expect(observed).toEqual([ctx.desktop])
-  const states: unknown[] = []
-  ctx.desktop.appIcon.observe(value => states.push(value))
-  expect(states).toEqual([{ kind: 'unavailable', reason: 'not_desktop' }])
+  expect(Object.keys(ctx.desktop.appIcon).sort()).toEqual(['reset', 'setImage'])
+  await expect(ctx.desktop.appIcon.reset()).rejects.toMatchObject({ code: 'unavailable' })
   await loaded.dispose()
   await settle()
   expect(cleanups).toBe(1)

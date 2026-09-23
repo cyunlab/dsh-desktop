@@ -1,7 +1,7 @@
 [[permission]]
 identifier = "desktop-client"
 description = "Typed Desktop capability commands exposed to the bundled Web Client provider."
-commands.allow = ["desktop_capabilities_info", "app_icon_snapshot", "app_icon_set_image", "app_icon_reset", "app_icon_retry_apply", "app_update_snapshot", "app_update_open_surface"]
+commands.allow = ["desktop_capabilities_info", "app_icon_set_image", "app_icon_reset", "app_update_snapshot", "app_update_open_surface"]
 
 [[permission]]
 identifier = "desktop-startup"

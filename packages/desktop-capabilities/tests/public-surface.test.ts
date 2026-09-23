@@ -4,6 +4,8 @@ import {
   type AppUpdateCapability,
   createUnavailableAppUpdateCapability,
 } from '../src/app-update.js'
+import type { AppIconCapability } from '../src/contract.js'
+import { createUnavailableAppIconCapability } from '../src/app-icon.js'
 import { createInMemoryAppUpdateCapability } from '../src/testing.js'
 
 describe('AppUpdateCapability public surface', () => {
@@ -22,5 +24,13 @@ describe('AppUpdateCapability public surface', () => {
       expect('install' in capability).toBe(false)
       expect('restart' in capability).toBe(false)
     }
+  })
+})
+
+describe('AppIconCapability public surface', () => {
+  /** 第三方图标能力只暴露设置与恢复默认两个操作。 */
+  it('has exactly setImage and reset at type and runtime boundaries', () => {
+    expectTypeOf<keyof AppIconCapability>().toEqualTypeOf<'setImage' | 'reset'>()
+    expect(Object.keys(createUnavailableAppIconCapability()).sort()).toEqual(['reset', 'setImage'])
   })
 })

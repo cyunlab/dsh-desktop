@@ -64,7 +64,6 @@ pub enum Selection {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TargetResult {
-    Pending,
     Applied,
     Failed {
         code: &'static str,
@@ -82,51 +81,12 @@ impl TargetResult {
     }
 }
 
-/// 保存状态中需要消费者呈现的问题。
-#[derive(Debug, Clone, Serialize)]
-pub struct IconProblem {
-    pub code: &'static str,
-    pub message: &'static str,
-}
-
-/// 不依赖插件生命周期的原生完整状态。
-#[derive(Debug, Clone, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum IconSnapshot {
-    Unavailable {
-        reason: &'static str,
-    },
-    Available {
-        busy: bool,
-        selection: Option<Selection>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        problem: Option<IconProblem>,
-        runtime: TargetResult,
-        installed: TargetResult,
-    },
-}
-
-/// 供桥接排除过期事件和响应的原生序列。
-#[derive(Debug, Clone, Serialize)]
-pub struct OrderedIconSnapshot {
-    pub sequence: u64,
-    pub snapshot: IconSnapshot,
-}
-
 /// 已保存选择以及两个目标的分项结果。
 #[derive(Debug, Clone, Serialize)]
 pub struct ApplyResult {
     pub selection: Selection,
     pub runtime: TargetResult,
     pub installed: TargetResult,
-}
-
-/// 修改请求返回它自身的结果及完成时的有序快照。
-#[derive(Debug, Clone, Serialize)]
-pub struct IconMutation {
-    #[serde(flatten)]
-    pub state: OrderedIconSnapshot,
-    pub result: ApplyResult,
 }
 
 /// 系统图片解码器输出的规范化 PNG 和小尺寸预览。
@@ -152,64 +112,23 @@ pub struct IconRuntime {
     store: IconStore,
     platform: Arc<dyn IconPlatform>,
     operation: Mutex<()>,
-    state: Mutex<OrderedIconSnapshot>,
-    publish: Box<dyn Fn(&OrderedIconSnapshot) + Send + Sync>,
 }
 
 impl IconRuntime {
-    /// 初始化共享状态，恢复操作由启动生命周期单独触发。
-    pub fn new(
-        root: Option<PathBuf>,
-        platform: Arc<dyn IconPlatform>,
-        publish: Box<dyn Fn(&OrderedIconSnapshot) + Send + Sync>,
-    ) -> Self {
-        let snapshot = if platform.supported() {
-            IconSnapshot::Available {
-                busy: false,
-                selection: Some(Selection::Default),
-                problem: None,
-                runtime: TargetResult::Pending,
-                installed: TargetResult::Pending,
-            }
-        } else {
-            IconSnapshot::Unavailable {
-                reason: "unsupported_platform",
-            }
-        };
+    /// 初始化图标持久化与串行操作，恢复由启动生命周期单独触发。
+    pub fn new(root: Option<PathBuf>, platform: Arc<dyn IconPlatform>) -> Self {
         Self {
             store: IconStore::new(root),
             platform,
             operation: Mutex::new(()),
-            state: Mutex::new(OrderedIconSnapshot {
-                sequence: 0,
-                snapshot,
-            }),
-            publish,
         }
     }
 
-    /// 读取完整状态，不等待正在进行的图片或文件操作。
-    pub fn snapshot(&self) -> OrderedIconSnapshot {
-        self.state.lock().unwrap_or_else(|e| e.into_inner()).clone()
-    }
-
-    /// 发布一次状态变化，事件发出时不持有快照锁。
-    fn update(&self, change: impl FnOnce(&mut IconSnapshot)) -> OrderedIconSnapshot {
-        let value = {
-            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            change(&mut state.snapshot);
-            state.sequence += 1;
-            state.clone()
-        };
-        (self.publish)(&value);
-        value
-    }
-
-    /// 统一序列化原生操作，并保证失败也清除 busy 状态。
+    /// 统一序列化来自插件和 Desktop 生命周期的原生操作。
     fn run(
         &self,
         action: impl FnOnce() -> Result<Option<ApplyResult>, IconError>,
-    ) -> Result<Option<IconMutation>, IconError> {
+    ) -> Result<Option<ApplyResult>, IconError> {
         if !self.platform.supported() {
             return Err(IconError {
                 code: "unavailable",
@@ -217,22 +136,11 @@ impl IconRuntime {
             });
         }
         let _guard = self.operation.lock().unwrap_or_else(|e| e.into_inner());
-        self.update(|state| {
-            if let IconSnapshot::Available { busy, .. } = state {
-                *busy = true;
-            }
-        });
-        let result = action();
-        let state = self.update(|value| {
-            if let IconSnapshot::Available { busy, .. } = value {
-                *busy = false;
-            }
-        });
-        result.map(|result| result.map(|result| IconMutation { state, result }))
+        action()
     }
 
     /// 保存经过验证的图片，再分别尝试两个原生目标。
-    pub fn set_image(&self, bytes: &[u8]) -> Result<IconMutation, IconError> {
+    pub fn set_image(&self, bytes: &[u8]) -> Result<ApplyResult, IconError> {
         self.run(|| {
             if bytes.is_empty() {
                 return Err(IconError::invalid());
@@ -249,7 +157,7 @@ impl IconRuntime {
     }
 
     /// 保存默认选择，即使移除原生图标失败也能在下次启动重试。
-    pub fn reset(&self) -> Result<IconMutation, IconError> {
+    pub fn reset(&self) -> Result<ApplyResult, IconError> {
         self.run(|| {
             self.store.save_default()?;
             Ok(Some(self.apply(Selection::Default, None)))
@@ -257,33 +165,17 @@ impl IconRuntime {
         .map(|result| result.expect("reset always produces an application result"))
     }
 
-    /// 显式重试当前保存选择；首次无配置时允许重试默认图标。
-    pub fn retry_apply(&self) -> Result<IconMutation, IconError> {
-        self.run(|| self.apply_saved(true))
-            .map(|result| result.expect("explicit retry always applies a choice"))
-    }
-
     /// 启动或安装替换后恢复；没有配置时保持系统现有行为。
-    pub fn restore(&self) -> Result<Option<IconMutation>, IconError> {
-        self.run(|| self.apply_saved(false))
+    pub fn restore(&self) -> Result<Option<ApplyResult>, IconError> {
+        self.run(|| self.apply_saved())
     }
 
-    /// 从可信保存记录恢复，损坏记录只报告状态而不覆盖它。
-    fn apply_saved(&self, explicit: bool) -> Result<Option<ApplyResult>, IconError> {
-        let choice = match self.store.load() {
-            Ok(choice) => choice,
-            Err(error) => {
-                self.problem(
-                    None,
-                    "configuration_unreadable",
-                    "The saved icon configuration could not be read.",
-                );
-                return Err(error);
-            }
-        };
+    /// 从可信保存记录恢复，损坏记录不覆盖它。
+    fn apply_saved(&self) -> Result<Option<ApplyResult>, IconError> {
+        let choice = self.store.load()?;
         match choice {
-            None if !explicit => Ok(None),
-            None | Some(SavedChoice::Default) => Ok(Some(self.apply(Selection::Default, None))),
+            None => Ok(None),
+            Some(SavedChoice::Default) => Ok(Some(self.apply(Selection::Default, None))),
             Some(SavedChoice::Custom { image }) => {
                 let id = IconStore::image_id(&image).ok_or_else(IconError::unreadable)?;
                 let loaded = self.store.read_image(&image).and_then(|png| {
@@ -295,61 +187,21 @@ impl IconRuntime {
                         Self::custom_selection(id.to_owned(), Some(&preview)),
                         Some(&png),
                     ))),
-                    Err(_) => {
-                        self.problem(
-                            Some(Self::custom_selection(id.to_owned(), None)),
-                            "image_missing",
-                            "The saved icon image is missing or unreadable.",
-                        );
-                        Err(IconError::unreadable())
-                    }
+                    Err(_) => Err(IconError::unreadable()),
                 }
             }
         }
     }
 
-    /// 将已保存选择和目标应用结果分别发布。
+    /// 将已保存选择分别应用于两个目标，并返回分项结果。
     fn apply(&self, choice: Selection, png: Option<&[u8]>) -> ApplyResult {
-        self.update(|state| {
-            *state = IconSnapshot::Available {
-                busy: true,
-                selection: Some(choice.clone()),
-                problem: None,
-                runtime: TargetResult::Pending,
-                installed: TargetResult::Pending,
-            };
-        });
         let runtime = self.platform.apply_runtime(png);
         let installed = self.platform.apply_installed(png);
-        self.update(|state| {
-            if let IconSnapshot::Available {
-                runtime: current_runtime,
-                installed: current_installed,
-                ..
-            } = state
-            {
-                *current_runtime = runtime.clone();
-                *current_installed = installed.clone();
-            }
-        });
         ApplyResult {
             selection: choice,
             runtime,
             installed,
         }
-    }
-
-    /// 保存恢复问题，允许消费者重新选图或显式恢复默认。
-    fn problem(&self, choice: Option<Selection>, code: &'static str, message: &'static str) {
-        self.update(|state| {
-            *state = IconSnapshot::Available {
-                busy: true,
-                selection: choice,
-                problem: Some(IconProblem { code, message }),
-                runtime: TargetResult::Pending,
-                installed: TargetResult::Pending,
-            };
-        });
     }
 
     /// 只公开摘要和小预览，不公开本机保存路径。
