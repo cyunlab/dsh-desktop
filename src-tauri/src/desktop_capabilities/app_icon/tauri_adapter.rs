@@ -66,11 +66,15 @@ impl IconService {
     /// 更新器后台线程等待安装后恢复完成；不能从 AppKit 主线程调用。
     #[cfg(target_os = "macos")]
     pub fn restore_after_install(&self) {
-        let result = self
-            .submit(Operation::Restore)
-            .and_then(|reply| reply.blocking_recv().map_err(|_| connection_lost())?);
-        if result.is_err() {
-            eprintln!("Saved application icon could not be restored after installation.");
+        match self.submit(Operation::Restore) {
+            Ok(reply) => {
+                if reply.blocking_recv().is_err() {
+                    eprintln!("Application icon restoration reply was lost after installation.");
+                }
+            }
+            Err(_) => {
+                eprintln!("Application icon restoration could not be queued after installation.");
+            }
         }
     }
 }
