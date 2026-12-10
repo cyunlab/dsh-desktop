@@ -1,0 +1,8 @@
+{
+  "temporary_root": "/private/tmp/dsh-macos-icon-validation-b5it42j5",
+  "remaining_temporary_processes": 0,
+  "removed": true,
+  "first_cleanup_issue": "Directory-not-empty error; inspection found only tested/.DS_Store and the pristine original remaining. Retried removal.",
+  "retry_errors": [],
+  "note": "Only task-created temporary data; public evidence retained in repository."
+}

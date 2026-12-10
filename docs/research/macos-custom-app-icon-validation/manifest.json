@@ -1,0 +1,77 @@
+{
+  "date": "2026-09-20",
+  "system": {
+    "name": "macOS",
+    "version": "26.6.2",
+    "build": "25G83",
+    "architecture": "arm64"
+  },
+  "repository_commit": "1cdb143a5e105b0b443439b3c60f38858b1e0856",
+  "release": {
+    "version": "2.1.12",
+    "url": "https://github.com/cyunlab/dsh-desktop/releases/tag/v2.1.12",
+    "asset": "dsh-desktop-darwin-aarch64-updater.app.tar.gz",
+    "archive_sha256": "218e305674db53f1d4090990f9758778ba624b265bfae5404dedcd6507c6d9dd",
+    "team_id": "22T75PGDYY",
+    "cdhash": "5d63bbf78f507adbb8f854e7f6f22e0037b9423c",
+    "stapled_notarization": true
+  },
+  "sample": {
+    "source": "self-icon-validation.m",
+    "signature": "Developer ID; hardened runtime; timestamp=none",
+    "notarized": false,
+    "target": "own disposable bundle only"
+  },
+  "scope": {
+    "official_signed_release_tests": "temporary copies; no re-signing of official release",
+    "real_launch": "LaunchServices + actual Tauri WebView observed twice, with Host deliberately disabled by DSH_NODE_PATH",
+    "full_client_ready": false,
+    "finder_custom_icon_visual_observed": true,
+    "dock_runtime_api_readback": true,
+    "pinned_dock_visual_after_quit": false,
+    "quarantined_clean_vm": false,
+    "reboot": false,
+    "cross_version_update": false,
+    "directory_replacement_simulation": true,
+    "integrated_tauri_self_set_reset": false
+  },
+  "excluded_observations": [
+    {
+      "stage": "original",
+      "reason": "Tool sandbox could not access normal trust services; same pristine artifact passed after rerun outside sandbox."
+    },
+    {
+      "file": "icon-before.png",
+      "reason": "Image rendering in tool sandbox produced invalid dark image; excluded from retained images and conclusions."
+    }
+  ],
+  "ui_observations": [
+    {
+      "target": "official temporary release",
+      "observed": "Finder showed orange DI custom icon; Tauri startup WebView opened and later reported expected Startup failed with Host disabled."
+    },
+    {
+      "target": "signed temporary Cocoa sample",
+      "observed": "UI reported launch : 成功, set : 成功, reset : 成功 in the same process."
+    }
+  ],
+  "images": {
+    "custom-icon.png": "68bc12bb74c11a8e09cb16ca37b4110cd9cc7eb8ea4d55bd8631692955a00fd5",
+    "icon-original.png": "788f3c3ff5e11a9da28748d9f8ef156771612f2ee240a10d6641305bee0967dd",
+    "icon-customized.png": "68bc12bb74c11a8e09cb16ca37b4110cd9cc7eb8ea4d55bd8631692955a00fd5",
+    "icon-running.png": "68bc12bb74c11a8e09cb16ca37b4110cd9cc7eb8ea4d55bd8631692955a00fd5",
+    "icon-after-quit.png": "68bc12bb74c11a8e09cb16ca37b4110cd9cc7eb8ea4d55bd8631692955a00fd5",
+    "icon-reopened.png": "68bc12bb74c11a8e09cb16ca37b4110cd9cc7eb8ea4d55bd8631692955a00fd5",
+    "icon-reset.png": "0d5beca03fc702109f532a70cfb0456f48f40592b5cbef331efca2252e94f487",
+    "never-launched-reset.png": "788f3c3ff5e11a9da28748d9f8ef156771612f2ee240a10d6641305bee0967dd",
+    "self-launch-file.png": "788f3c3ff5e11a9da28748d9f8ef156771612f2ee240a10d6641305bee0967dd",
+    "self-launch-runtime.png": "05c814404c62798d814cd46ed8beec86f8f141bb700971c8bea071538e95d18e",
+    "self-set-file.png": "68bc12bb74c11a8e09cb16ca37b4110cd9cc7eb8ea4d55bd8631692955a00fd5",
+    "self-set-runtime.png": "240a161a1da62e2d394cd3abe1ed7510d136ebd25789e62da1580e3b9b44d80f",
+    "self-reset-file.png": "788f3c3ff5e11a9da28748d9f8ef156771612f2ee240a10d6641305bee0967dd",
+    "self-reset-runtime.png": "05c814404c62798d814cd46ed8beec86f8f141bb700971c8bea071538e95d18e",
+    "update-before.png": "68bc12bb74c11a8e09cb16ca37b4110cd9cc7eb8ea4d55bd8631692955a00fd5",
+    "update-replaced.png": "788f3c3ff5e11a9da28748d9f8ef156771612f2ee240a10d6641305bee0967dd",
+    "update-reapplied.png": "68bc12bb74c11a8e09cb16ca37b4110cd9cc7eb8ea4d55bd8631692955a00fd5"
+  }
+}
